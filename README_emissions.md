@@ -18,6 +18,7 @@ consumption intensity = (own emissions + Σ imports × neighbour intensity) / (o
 | `emissions_app.py` | Website version (Streamlit) |
 | `start_emissions_app.bat` | Double-click to open the website at http://localhost:8501 |
 | `emission_factors.csv` | Emission factors (tCO2/MWh). Edit to change them |
+| `default_intensities.csv` | Fixed intensity per zone for neighbours with **no** ENTSO-E generation data (DK1, DK2, GB, MT, TR, UA, RU, RU_KGD, BY) |
 | `requirements.txt` | Python packages a server needs |
 | `.env` | Your ENTSO-E token (never share or upload this file) |
 
@@ -52,10 +53,17 @@ Things to know about a public site:
 
 ## Known data limitations
 
-- **DK1 and DK2** have published no generation data on ENTSO-E since sometime after
-  June 2026. Imports from Denmark therefore use the default intensity (0.40 tCO2/MWh,
-  which you can change in the website's Settings).
-- **GB** (since Brexit) and non-ENTSO-E neighbours (UA, TR, RU, BY, …) also use the default.
+- Neighbours with ENTSO-E data get their **own calculated intensity every 15 minutes**.
+  Only neighbours with no data use a fixed value from `default_intensities.csv`
+  (you can also change these values in the website's Settings):
+  - **DK1 and DK2**: no ENTSO-E generation data since sometime after June 2026. 0.12 tCO2/MWh,
+    based on 2025 production-based figures of about 0.12–0.16, set slightly lower
+    because this tool counts biomass as zero.
+  - **GB**: not on ENTSO-E since Brexit. 0.13, based on 2025 generation-based figures of about 0.126–0.128.
+  - **MT, TR, UA, RU, RU_KGD, BY**: rough estimates. Check them against Ember or IEA data
+    before relying on them. Flows from RU, RU_KGD and BY should be about zero since the Baltic
+    states left the Russian grid in February 2025.
+  - Any other zone without data gets 0.40.
 - Some zones (e.g. BE, CH) still report hourly. Each hour is split evenly into its four quarter-hours.
 - "Fossil Gas" is one category in ENTSO-E (no separate CCGT and peakers), so one average factor is used.
 - "Other" is an unknown mix. In Sweden it is mostly CHP. 0.30 tCO2/MWh is an assumption.

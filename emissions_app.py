@@ -57,10 +57,11 @@ def get_api_key() -> str:
 # Remember results for an hour, so the same question asked twice (by anyone)
 # is answered instantly instead of downloading everything again.
 @st.cache_data(ttl=3600, show_spinner=False)
-def run_calculation(zone, start_iso, end_iso, factors_items, default_intensity):
+def run_calculation(zone, start_iso, end_iso, factors_items, defaults_items):
+    # (Settings arrive as tuples because the cache needs values it can compare)
     return core.calculate_method_b(
         get_api_key(), zone, pd.Timestamp(start_iso), pd.Timestamp(end_iso),
-        dict(factors_items), default_intensity)
+        dict(factors_items), default_intensities=dict(defaults_items))
 
 
 # ── CHART HELPERS ─────────────────────────────────────────────────────────────
@@ -166,15 +167,20 @@ end_time = col5.time_input("End time (incl.)", dt.time(23, 45), step=900)
 time_zone = st.radio("Times are in", ["Europe/Brussels", "UTC"], horizontal=True,
                      help="Europe/Brussels = CET/CEST, the time used by European power markets.")
 
-with st.expander("Settings: emission factors and default import intensity"):
-    st.write("Direct-combustion factors in tCO2 per MWh of electricity. "
+with st.expander("Settings: emission factors and default import intensities"):
+    st.write("**Emission factors**: direct combustion, tCO2 per MWh of electricity. "
              "You can change them here for your own calculation.")
     factors_table = pd.read_csv(core.FACTORS_FILE)
     factors_table = st.data_editor(factors_table, hide_index=True, width="stretch",
                                    disabled=["production_type", "note"])
-    default_intensity = st.number_input(
-        "Intensity for neighbours without ENTSO-E data (tCO2/MWh)",
-        min_value=0.0, max_value=2.0, value=core.DEFAULT_IMPORT_INTENSITY, step=0.05)
+
+    st.write("**Default intensities**: used only for neighbours with *no* generation "
+             "data on ENTSO-E. All other neighbours get their own calculated intensity "
+             f"for each 15 minutes. A zone not listed here gets "
+             f"{core.DEFAULT_IMPORT_INTENSITY} tCO2/MWh.")
+    defaults_table = pd.read_csv(core.DEFAULTS_FILE)
+    defaults_table = st.data_editor(defaults_table, hide_index=True, width="stretch",
+                                    disabled=["zone", "note"])
 
 start = pd.Timestamp(dt.datetime.combine(start_date, start_time), tz=time_zone)
 # The end time is inclusive: 23:45 means "up to 24:00"
@@ -187,11 +193,13 @@ if st.button("Calculate", type="primary"):
     else:
         factors = tuple(zip(factors_table["production_type"],
                             factors_table["tCO2_per_MWh"].astype(float)))
+        defaults = tuple(zip(defaults_table["zone"],
+                             defaults_table["tCO2_per_MWh"].astype(float)))
         try:
             with st.spinner("Downloading from ENTSO-E... (usually 20-60 seconds)"):
                 result = run_calculation(zone, start.isoformat(), end.isoformat(),
-                                         factors, default_intensity)
-            st.session_state["result"] = (zone, start, end, time_zone, default_intensity, result)
+                                         factors, defaults)
+            st.session_state["result"] = (zone, start, end, time_zone, result)
         except Exception as error:
             st.error(f"Could not calculate: {error}")
 
@@ -200,7 +208,7 @@ if st.button("Calculate", type="primary"):
 # the download button (Streamlit re-runs the script on every click).
 
 if "result" in st.session_state:
-    r_zone, r_start, r_end, r_tz, r_default, (table, mix, info) = st.session_state["result"]
+    r_zone, r_start, r_end, r_tz, (table, mix, info) = st.session_state["result"]
     summary = core.summarise(table)
 
     st.subheader(f"{core.zone_label(r_zone)}: {r_start:%Y-%m-%d %H:%M} to "
@@ -211,14 +219,15 @@ if "result" in st.session_state:
     m2.metric("Production intensity", f"{summary['Production intensity (gCO2/kWh)']:,.1f} g/kWh")
     m3.metric("Consumption intensity (B)",
               f"{summary['Consumption intensity, Method B (gCO2/kWh)']:,.1f} g/kWh")
-    m4.metric("Net imports / exports",
-              f"{summary['Net imports (MWh)'] / 1000:,.0f} / "
-              f"{summary['Exports (MWh)'] / 1000:,.0f} GWh")
+    # (Exports are shown in the Summary table further down)
+    m4.metric("Net imports", f"{summary['Net imports (MWh)'] / 1000:,.1f} GWh")
 
     # Data-quality notes
     if info["fallback_neighbours"]:
-        st.warning(f"No generation data on ENTSO-E for {', '.join(info['fallback_neighbours'])} "
-                   f"in this window. Imports from there use {r_default} tCO2/MWh.")
+        used = ", ".join(f"**{nb}** ({value} tCO2/MWh)"
+                         for nb, value in info["fallback_neighbours"].items())
+        st.warning(f"No generation data on ENTSO-E for some neighbours in this window. "
+                   f"Their imports use the default intensity from Settings: {used}.")
     hourly = [z for z, minutes in info["resolution_min"].items() if minutes == 60]
     if hourly:
         st.info(f"Hourly data split evenly into four quarter-hours for: {', '.join(hourly)}.")
@@ -279,7 +288,8 @@ Exports leave with the zone's mixed electricity, so they don't change the intens
 **Limitations**
 - Method B ignores that a neighbour's power may itself be imported from a third zone.
 - Zones that report hourly get the same value in all four quarter-hours.
-- Neighbours with no ENTSO-E generation data get a default intensity ({core.DEFAULT_IMPORT_INTENSITY} tCO2/MWh unless changed).
+- Neighbours with no ENTSO-E generation data (e.g. DK1, DK2, GB, TR, UA) get a fixed default
+  intensity per zone (see Settings). Zones not in that table get {core.DEFAULT_IMPORT_INTENSITY} tCO2/MWh.
 - ENTSO-E data can be incomplete or revised later. Maximum window: {core.MAX_DAYS} days.
 - This is a location-based figure. It does not include guarantees of origin.
 """)

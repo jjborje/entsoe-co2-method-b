@@ -36,9 +36,11 @@ from entsoe.mappings import NEIGHBOURS, Area
 # Folder this file lives in (so we can find .env and emission_factors.csv)
 HERE = os.path.dirname(os.path.abspath(__file__))
 FACTORS_FILE = os.path.join(HERE, "emission_factors.csv")
+DEFAULTS_FILE = os.path.join(HERE, "default_intensities.csv")
 
-# Used for a neighbour that has no generation data on ENTSO-E
-# (for example GB after Brexit, Russia, Belarus, Ukraine, Turkey).
+# A neighbour that has no generation data on ENTSO-E (e.g. GB after Brexit,
+# Denmark since mid-2026, Turkey, Ukraine) gets the value from
+# default_intensities.csv. A zone that is not in that table gets this value.
 DEFAULT_IMPORT_INTENSITY = 0.40  # tCO2 per MWh
 
 # Longest time window we allow in one request (keeps the website fast and
@@ -102,6 +104,13 @@ def load_emission_factors(path: str = FACTORS_FILE) -> dict:
     """Read emission_factors.csv into {production type: tCO2 per MWh}."""
     table = pd.read_csv(path)
     return dict(zip(table["production_type"], table["tCO2_per_MWh"].astype(float)))
+
+
+def load_default_intensities(path: str = DEFAULTS_FILE) -> dict:
+    """Read default_intensities.csv into {zone: tCO2 per MWh}.
+    These are used only for neighbours without ENTSO-E generation data."""
+    table = pd.read_csv(path)
+    return dict(zip(table["zone"], table["tCO2_per_MWh"].astype(float)))
 
 
 def make_client(api_key: str) -> EntsoePandasClient:
@@ -174,11 +183,15 @@ def production_emissions(generation_mw: pd.DataFrame, factors: dict):
 
 
 def calculate_method_b(api_key, zone, start, end, factors,
-                       default_intensity=DEFAULT_IMPORT_INTENSITY, progress=None):
+                       default_intensities=None, default_intensity=DEFAULT_IMPORT_INTENSITY,
+                       progress=None):
     """Run the full Method B calculation for one zone and one time window.
 
-    start / end: timezone-aware pandas Timestamps.
-    progress:    optional function(text) used to show what is happening.
+    start / end:          timezone-aware pandas Timestamps.
+    default_intensities:  {zone: tCO2/MWh} for neighbours without ENTSO-E data
+                          (from default_intensities.csv).
+    default_intensity:    used for a zone that is not in that table.
+    progress:             optional function(text) used to show what is happening.
 
     Returns (results table per 15 minutes, generation mix table, info dict).
     """
@@ -232,16 +245,20 @@ def calculate_method_b(api_key, zone, start, end, factors,
         total_import_t = pd.Series(0.0, index=index)
         total_export_mwh = pd.Series(0.0, index=index)
 
+        defaults = default_intensities or {}
         for nb in neighbours:
-            # The neighbour's production intensity (or the default if no data)
+            # This neighbour's default: its own row in the table, else the general value
+            nb_default = defaults.get(nb, default_intensity)
+
+            # The neighbour's production intensity (or its default if no data)
             try:
                 nb_mw, info["resolution_min"][nb] = gen_jobs[nb].result()
                 nb_prod, nb_unknown = production_emissions(nb_mw, factors)
                 info["unknown_types"].update(nb_unknown)
                 nb_intensity = nb_prod["intensity_t_per_MWh"]
-            except Exception as error:
-                info["fallback_neighbours"][nb] = type(error).__name__
-                nb_intensity = pd.Series(default_intensity, index=index)
+            except Exception:
+                info["fallback_neighbours"][nb] = nb_default  # remember value used
+                nb_intensity = pd.Series(nb_default, index=index)
 
             # Net flow on this border: positive = import into our zone
             net_mw = in_jobs[nb].result() - out_jobs[nb].result()
@@ -249,7 +266,7 @@ def calculate_method_b(api_key, zone, start, end, factors,
             export_mwh = (-net_mw).clip(lower=0) * QUARTER_HOUR
 
             # If the neighbour's intensity is missing for a slot, use the default
-            nb_intensity = nb_intensity.fillna(default_intensity)
+            nb_intensity = nb_intensity.fillna(nb_default)
 
             table[f"import_from_{nb}_MWh"] = import_mwh
             total_import_mwh += import_mwh

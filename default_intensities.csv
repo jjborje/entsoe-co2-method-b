@@ -1,0 +1,10 @@
+zone,tCO2_per_MWh,note
+DK_1,0.12,"No ENTSO-E generation data since mid-2026. 2025 production-based ~0.12-0.16 (Electricity Maps, Nowtricity); lower here because biomass counts as 0"
+DK_2,0.12,"No ENTSO-E generation data since mid-2026. Same estimate as DK_1"
+GB,0.13,"Not on ENTSO-E since Brexit. 2025 generation-based ~0.126-0.128 (Carbon Brief, Energy Dashboard)"
+MT,0.40,"Rough estimate: mostly gas-fired generation (verify with Ember/IEA)"
+TR,0.45,"Rough estimate: coal- and gas-heavy grid (verify with Ember/IEA)"
+UA,0.25,"Rough estimate: nuclear-heavy grid (verify with Ember/IEA)"
+RU,0.35,"Rough estimate. Baltic states disconnected from the Russian grid in Feb 2025, so flows should be ~0"
+RU_KGD,0.40,"Rough estimate: Kaliningrad is mainly gas-fired. Flows should be ~0 since Feb 2025"
+BY,0.30,"Rough estimate: gas + nuclear. Flows should be ~0 since Feb 2025"

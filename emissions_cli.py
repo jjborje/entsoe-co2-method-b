@@ -56,9 +56,11 @@ def main():
 
     # 4. Run the calculation
     factors = core.load_emission_factors()
+    defaults = core.load_default_intensities()  # for neighbours without ENTSO-E data
     print()
     try:
         table, mix, info = core.calculate_method_b(api_key, zone, start, end, factors,
+                                                   default_intensities=defaults,
                                                    progress=print)
     except Exception as error:
         print(f"\nSomething went wrong: {error}")
@@ -74,8 +76,10 @@ def main():
 
     # Warnings about data quality
     if info["fallback_neighbours"]:
-        print(f"\n NOTE: no generation data for {', '.join(info['fallback_neighbours'])}"
-              f" - imports from there use {core.DEFAULT_IMPORT_INTENSITY} tCO2/MWh.")
+        used = ", ".join(f"{nb} ({value} tCO2/MWh)"
+                         for nb, value in info["fallback_neighbours"].items())
+        print(f"\n NOTE: no ENTSO-E generation data for some neighbours. Their imports use "
+              f"the default from default_intensities.csv: {used}")
     hourly = [z for z, minutes in info["resolution_min"].items() if minutes == 60]
     if hourly:
         print(f" NOTE: hourly data split evenly into quarters for: {', '.join(hourly)}")
