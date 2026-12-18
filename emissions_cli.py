@@ -3,9 +3,10 @@ emissions_cli.py — Command Prompt version
 =========================================
 
 Asks you for a bidding zone and a time window, then calculates per 15 minutes:
-  * production-based emissions and intensity (direct combustion only)
-  * consumption intensity with Method B (imports get the neighbour's
+  * Method A: production-based emissions and intensity (direct combustion only)
+  * Method B: intensity including imports (imports get the neighbour's
     production intensity)
+  * for both: the emissions belonging to the electricity used in the zone
 
 The results are saved as a CSV file in the 'results' folder next to this script.
 

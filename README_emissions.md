@@ -1,14 +1,15 @@
-# Electricity CO2 per 15 minutes per bidding zone (Method B)
+# Electricity CO2 per 15 minutes per bidding zone (Methods A and B)
 
 **Live app:** https://entsoe-co2-method-b-ztfkhzr3l8xpfatuikqdbi.streamlit.app/
 
 Calculates, for any European bidding zone and time window (max 31 days):
 
-- **Production-based emissions** (tCO2) and **intensity** (gCO2/kWh): generation per fuel type × direct-combustion emission factor.
-- **Consumption intensity, Method B**: net imports on each border get the neighbour's production intensity in the same 15 minutes.
+- **Method A, production-based**: emissions (tCO2) and intensity (gCO2/kWh) from generation per fuel type × direct-combustion emission factor.
+- **Method B, one-step import adjustment**: net imports on each border get the neighbour's production intensity in the same 15 minutes.
+- **Consumption emissions under A and B**: electricity used in the zone (generation + net imports − exports) × each method's intensity.
 
 ```
-consumption intensity = (own emissions + Σ imports × neighbour intensity) / (own generation + Σ imports)
+Method B intensity = (own emissions + Σ imports × neighbour intensity) / (own generation + Σ imports)
 ```
 
 ## Files

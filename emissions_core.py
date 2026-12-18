@@ -8,7 +8,7 @@ What this file does, in plain English:
    the ENTSO-E Transparency Platform (MW per fuel type, every 15 minutes).
 2. Multiplies each fuel type by a standard emission factor (direct combustion
    only, from emission_factors.csv) -> tonnes of CO2 produced in the zone.
-   This is the PRODUCTION-BASED result.
+   Method A (production-based): intensity = own emissions / own generation.
 3. Method B (one-step import adjustment):
    - downloads the physical flows on every border of the zone,
    - works out how much was net IMPORTED from each neighbour,
@@ -20,6 +20,8 @@ What this file does, in plain English:
 
    Exports simply leave with the zone's mixed electricity, so they do not
    change the intensity.
+4. For both methods: emissions that belong to the electricity USED in the zone
+   = consumption (generation + imports - exports) × that method's intensity.
 
 The CLI (emissions_cli.py) and the website (emissions_app.py) both call
 calculate_method_b() below, so the maths is only written once.
@@ -239,7 +241,8 @@ def calculate_method_b(api_key, zone, start, end, factors,
         table = pd.DataFrame(index=index)
         table["generation_MWh"] = own["generation_MWh"]
         table["production_emissions_tCO2"] = own["emissions_t"]
-        table["production_intensity_gCO2_per_kWh"] = own["intensity_t_per_MWh"] * 1000
+        # Method A: the zone's own production intensity (trade is ignored)
+        table["method_A_intensity_gCO2_per_kWh"] = own["intensity_t_per_MWh"] * 1000
 
         total_import_mwh = pd.Series(0.0, index=index)
         total_import_t = pd.Series(0.0, index=index)
@@ -277,11 +280,18 @@ def calculate_method_b(api_key, zone, start, end, factors,
     table["exports_MWh"] = total_export_mwh
     table["import_emissions_tCO2"] = total_import_t
 
-    # Method B formula
+    # Method B formula: imports bring the neighbour's production intensity with them
     supply = table["generation_MWh"] + total_import_mwh
-    table["consumption_intensity_gCO2_per_kWh"] = (
+    table["method_B_intensity_gCO2_per_kWh"] = (
         (table["production_emissions_tCO2"] + total_import_t) / supply.where(supply > 0) * 1000
     )
+
+    # Electricity used in the zone = own generation + imports - exports.
+    # The emissions that belong to it, under Method A and under Method B:
+    table["consumption_MWh"] = table["generation_MWh"] + total_import_mwh - total_export_mwh
+    for method in ("A", "B"):
+        table[f"method_{method}_consumption_emissions_tCO2"] = (
+            table["consumption_MWh"] * table[f"method_{method}_intensity_gCO2_per_kWh"] / 1000)
 
     # Name the time column (times stay in the time zone the user chose)
     table.index.name = "start_time"
@@ -293,18 +303,23 @@ def calculate_method_b(api_key, zone, start, end, factors,
 
 
 def summarise(table: pd.DataFrame) -> dict:
-    """Totals and averages for the whole time window."""
+    """Totals and averages for the whole time window, for Method A and Method B."""
     gen = table["generation_MWh"].sum()
     imp = table["imports_MWh"].sum()
     prod_t = table["production_emissions_tCO2"].sum()
     imp_t = table["import_emissions_tCO2"].sum()
+    nan = float("nan")
     return {
         "Generation (MWh)": gen,
-        "Production emissions (tCO2)": prod_t,
-        "Production intensity (gCO2/kWh)": prod_t / gen * 1000 if gen else float("nan"),
         "Net imports (MWh)": imp,
         "Exports (MWh)": table["exports_MWh"].sum(),
+        "Consumption (MWh)": table["consumption_MWh"].sum(),
+        "Production emissions (tCO2)": prod_t,
         "Emissions in imports (tCO2)": imp_t,
-        "Consumption intensity, Method B (gCO2/kWh)":
-            (prod_t + imp_t) / (gen + imp) * 1000 if (gen + imp) else float("nan"),
+        # Method A: own production only
+        "Method A intensity (gCO2/kWh)": prod_t / gen * 1000 if gen else nan,
+        "Method A consumption emissions (tCO2)": table["method_A_consumption_emissions_tCO2"].sum(),
+        # Method B: imports get the neighbour's production intensity
+        "Method B intensity (gCO2/kWh)": (prod_t + imp_t) / (gen + imp) * 1000 if (gen + imp) else nan,
+        "Method B consumption emissions (tCO2)": table["method_B_consumption_emissions_tCO2"].sum(),
     }

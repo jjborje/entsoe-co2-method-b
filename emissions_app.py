@@ -4,9 +4,10 @@ emissions_app.py — Website version (Streamlit)
 
 A web page where anyone can pick a bidding zone and a date/time window and get
 the CO2 emissions per 15 minutes:
-  * production-based emissions and intensity (direct combustion only)
-  * consumption intensity with Method B (imports get the neighbour's
+  * Method A: production-based emissions and intensity (direct combustion only)
+  * Method B: intensity including imports (imports get the neighbour's
     production intensity)
+  * for both: the emissions belonging to the electricity used in the zone
 
 Run it locally with:   streamlit run emissions_app.py
 (or double-click start_emissions_app.bat). It opens at http://localhost:8501
@@ -57,7 +58,9 @@ def get_api_key() -> str:
 # Remember results for an hour, so the same question asked twice (by anyone)
 # is answered instantly instead of downloading everything again.
 @st.cache_data(ttl=3600, show_spinner=False)
-def run_calculation(zone, start_iso, end_iso, factors_items, defaults_items):
+def run_calculation(zone, start_iso, end_iso, factors_items, defaults_items, version):
+    # 'version' only changes when the result table changes, so results the
+    # server remembered from an older version of the code are not reused.
     # (Settings arrive as tuples because the cache needs values it can compare)
     return core.calculate_method_b(
         get_api_key(), zone, pd.Timestamp(start_iso), pd.Timestamp(end_iso),
@@ -67,15 +70,15 @@ def run_calculation(zone, start_iso, end_iso, factors_items, defaults_items):
 # ── CHART HELPERS ─────────────────────────────────────────────────────────────
 
 def intensity_chart(table: pd.DataFrame) -> alt.Chart:
-    """Line chart: production vs consumption (Method B) intensity."""
-    data = table[["production_intensity_gCO2_per_kWh",
-                  "consumption_intensity_gCO2_per_kWh"]].rename(columns={
-        "production_intensity_gCO2_per_kWh": "Production",
-        "consumption_intensity_gCO2_per_kWh": "Consumption (Method B)"})
+    """Line chart: Method A (production) vs Method B (consumption) intensity."""
+    data = table[["method_A_intensity_gCO2_per_kWh",
+                  "method_B_intensity_gCO2_per_kWh"]].rename(columns={
+        "method_A_intensity_gCO2_per_kWh": "Method A: production",
+        "method_B_intensity_gCO2_per_kWh": "Method B: incl. imports"})
     data = data.reset_index().melt("time", var_name="Series", value_name="gCO2/kWh")
 
     colour = alt.Color("Series:N", scale=alt.Scale(
-        domain=["Production", "Consumption (Method B)"], range=COLOURS[:2]),
+        domain=["Method A: production", "Method B: incl. imports"], range=COLOURS[:2]),
         legend=alt.Legend(orient="top", title=None))
     base = alt.Chart(data).encode(x=alt.X("time:T", title=None))
     lines = base.mark_line(strokeWidth=2).encode(
@@ -89,10 +92,10 @@ def intensity_chart(table: pd.DataFrame) -> alt.Chart:
         x="time:T",
         opacity=alt.condition(hover, alt.value(1), alt.value(0)),
         tooltip=[alt.Tooltip("time:T", title="Time", format="%Y-%m-%d %H:%M"),
-                 alt.Tooltip("production_intensity_gCO2_per_kWh:Q",
-                             title="Production (g/kWh)", format=".1f"),
-                 alt.Tooltip("consumption_intensity_gCO2_per_kWh:Q",
-                             title="Consumption B (g/kWh)", format=".1f")],
+                 alt.Tooltip("method_A_intensity_gCO2_per_kWh:Q",
+                             title="Method A (g/kWh)", format=".1f"),
+                 alt.Tooltip("method_B_intensity_gCO2_per_kWh:Q",
+                             title="Method B (g/kWh)", format=".1f")],
     ).add_params(hover)
     points = lines.mark_point(size=60, filled=True).encode(
         opacity=alt.condition(hover, alt.value(1), alt.value(0))).transform_filter(hover)
@@ -150,8 +153,8 @@ def imports_by_neighbour(table: pd.DataFrame) -> pd.DataFrame:
 
 st.title("Electricity CO2 emissions per 15 minutes, per bidding zone")
 st.caption("Data: ENTSO-E Transparency Platform. Emissions = direct combustion at the "
-           "power plant (no upstream or downstream). Consumption intensity uses "
-           "**Method B**: net imports get the exporting neighbour's production intensity.")
+           "power plant (no upstream or downstream). **Method A** = the zone's own production only. "
+           "**Method B** = also counts net imports, at the exporting neighbour's production intensity.")
 # Link to the second page, which compares Method B with full flow tracing (Method C)
 try:
     st.page_link("pages/Method_B_vs_C.py", label="How close is Method B to full flow tracing (Method C)? →")
@@ -203,7 +206,7 @@ if st.button("Calculate", type="primary"):
         try:
             with st.spinner("Downloading from ENTSO-E... (usually 20-60 seconds)"):
                 result = run_calculation(zone, start.isoformat(), end.isoformat(),
-                                         factors, defaults)
+                                         factors, defaults, version="methods-A-B")
             st.session_state["result"] = (zone, start, end, time_zone, result)
         except Exception as error:
             st.error(f"Could not calculate: {error}")
@@ -219,13 +222,26 @@ if "result" in st.session_state:
     st.subheader(f"{core.zone_label(r_zone)}: {r_start:%Y-%m-%d %H:%M} to "
                  f"{r_end:%Y-%m-%d %H:%M} ({r_tz})")
 
+    # Two rows of key figures: intensities first, then tonnes of CO2
+    a_int = summary["Method A intensity (gCO2/kWh)"]
+    b_int = summary["Method B intensity (gCO2/kWh)"]
     m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Production emissions", f"{summary['Production emissions (tCO2)']:,.0f} tCO2")
-    m2.metric("Production intensity", f"{summary['Production intensity (gCO2/kWh)']:,.1f} g/kWh")
-    m3.metric("Consumption intensity (B)",
-              f"{summary['Consumption intensity, Method B (gCO2/kWh)']:,.1f} g/kWh")
-    # (Exports are shown in the Summary table further down)
-    m4.metric("Net imports", f"{summary['Net imports (MWh)'] / 1000:,.1f} GWh")
+    m1.metric("Method A intensity", f"{a_int:,.1f} g/kWh",
+              help="Own production only: own emissions / own generation")
+    m2.metric("Method B intensity", f"{b_int:,.1f} g/kWh",
+              help="Imports included at each neighbour's production intensity")
+    m3.metric("Difference B − A", f"{b_int - a_int:+,.1f} g/kWh")
+    m4.metric("Net imports", f"{summary['Net imports (MWh)'] / 1000:,.1f} GWh",
+              help=f"Exports: {summary['Exports (MWh)'] / 1000:,.1f} GWh")
+    n1, n2, n3, n4 = st.columns(4)
+    n1.metric("Production emissions", f"{summary['Production emissions (tCO2)']:,.0f} t",
+              help="CO2 from the power plants in the zone")
+    n2.metric("Consumption emissions (A)", f"{summary['Method A consumption emissions (tCO2)']:,.0f} t",
+              help="Electricity used in the zone × Method A intensity")
+    n3.metric("Consumption emissions (B)", f"{summary['Method B consumption emissions (tCO2)']:,.0f} t",
+              help="Electricity used in the zone × Method B intensity")
+    n4.metric("Consumption", f"{summary['Consumption (MWh)'] / 1000:,.1f} GWh",
+              help="Own generation + net imports − exports")
 
     # Data-quality notes
     if info["fallback_neighbours"]:
@@ -278,11 +294,11 @@ if "result" in st.session_state:
 
 with st.expander("How is this calculated?"):
     st.markdown(f"""
-**1. Production-based (per 15 minutes)**
+**1. Method A: production-based (per 15 minutes)**
 `emissions = Σ generation per fuel type (MWh) × emission factor (tCO2/MWh)`
-`production intensity = emissions / total generation`
+`Method A intensity = emissions / total generation` (imports and exports are ignored)
 
-**2. Consumption intensity, Method B (one-step import adjustment)**
+**2. Method B: one-step import adjustment**
 For every border, net import = physical flow in − physical flow out (only if positive).
 Each import gets the neighbour's *production* intensity in the same 15 minutes:
 
@@ -290,12 +306,17 @@ Each import gets the neighbour's *production* intensity in the same 15 minutes:
 
 Exports leave with the zone's mixed electricity, so they don't change the intensity.
 
+**3. Consumption emissions (for both methods)**
+`consumption = own generation + net imports − exports`
+`consumption emissions = consumption × intensity` (Method A or Method B), per 15 minutes.
+
 **Limitations**
 - Method B ignores that a neighbour's power may itself be imported from a third zone.
 - Zones that report hourly get the same value in all four quarter-hours.
 - Neighbours with no ENTSO-E generation data (e.g. DK1, DK2, GB, TR, UA) get a fixed default
   intensity per zone (see Settings). Zones not in that table get {core.DEFAULT_IMPORT_INTENSITY} tCO2/MWh.
 - ENTSO-E data can be incomplete or revised later. Maximum window: {core.MAX_DAYS} days.
+- Consumption does not subtract storage charging (e.g. pumped hydro) or grid losses.
 - This is a location-based figure. It does not include guarantees of origin.
 """)
 
