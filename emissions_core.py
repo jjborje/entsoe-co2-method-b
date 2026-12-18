@@ -143,8 +143,18 @@ def _resolution_minutes(raw_index: pd.DatetimeIndex) -> int:
 def fetch_generation(client, zone, start, end, index):
     """Download generation per production type for one zone.
 
-    Returns (table in MW with one column per production type, resolution)."""
-    raw = client.query_generation(zone, start=start, end=end)
+    Returns (table in MW with one column per production type, resolution).
+    Raises NoMatchingDataError if the zone publishes no data. Any other
+    problem (ENTSO-E down or too slow) is tried once more and then raised."""
+    for attempt in range(2):
+        try:
+            raw = client.query_generation(zone, start=start, end=end)
+            break
+        except NoMatchingDataError:
+            raise
+        except Exception:
+            if attempt == 1:
+                raise
 
     # Some zones return two column levels: 'Actual Aggregated' (production)
     # and 'Actual Consumption' (e.g. pumping water up into storage).
@@ -239,9 +249,13 @@ def calculate_method_b(api_key, zone, start, end, factors,
         # If this fails there is nothing to calculate, so the error is shown.
         try:
             own_mw, info["resolution_min"][zone] = own_job.result()
-        except Exception as error:
+        except NoMatchingDataError as error:
             raise RuntimeError(f"ENTSO-E has no generation data for {zone} in this "
-                               f"window ({type(error).__name__}).") from error
+                               f"window.") from error
+        except Exception as error:
+            raise RuntimeError(f"Could not download the generation of {zone} from ENTSO-E "
+                               f"({type(error).__name__}). ENTSO-E may be busy; please try "
+                               f"again in a minute.") from error
         own, unknown = production_emissions(own_mw, factors)
         info["unknown_types"].update(unknown)
 
@@ -268,9 +282,16 @@ def calculate_method_b(api_key, zone, start, end, factors,
                 nb_prod, nb_unknown = production_emissions(nb_mw, factors)
                 info["unknown_types"].update(nb_unknown)
                 nb_intensity = nb_prod["intensity_t_per_MWh"]
-            except Exception:
+            except NoMatchingDataError:
                 info["fallback_neighbours"][nb] = nb_default  # remember value used
                 nb_intensity = pd.Series(nb_default, index=index)
+            except Exception as error:
+                # The download failed (it is not that there is no data): stop,
+                # rather than give this neighbour a rough default by mistake
+                raise RuntimeError(
+                    f"Could not download the generation of neighbour {nb} from ENTSO-E "
+                    f"({type(error).__name__}). ENTSO-E may be busy; please try again "
+                    f"in a minute.") from error
 
             # Net flow on this border: positive = import into our zone
             try:
