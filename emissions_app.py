@@ -153,7 +153,10 @@ st.caption("Data: ENTSO-E Transparency Platform. Emissions = direct combustion a
            "power plant (no upstream or downstream). Consumption intensity uses "
            "**Method B**: net imports get the exporting neighbour's production intensity.")
 # Link to the second page, which compares Method B with full flow tracing (Method C)
-st.page_link("pages/Method_B_vs_C.py", label="How close is Method B to full flow tracing (Method C)? →")
+try:
+    st.page_link("pages/Method_B_vs_C.py", label="How close is Method B to full flow tracing (Method C)? →")
+except Exception:
+    pass  # page not (yet) known to the server: just leave the link out
 
 zones = core.list_zones()
 yesterday = dt.date.today() - dt.timedelta(days=1)
