@@ -33,6 +33,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pandas as pd
 from dotenv import load_dotenv
 from entsoe import EntsoePandasClient
+from entsoe.exceptions import NoMatchingDataError
 from entsoe.mappings import NEIGHBOURS, Area
 
 # Folder this file lives in (so we can find .env and emission_factors.csv)
@@ -158,12 +159,20 @@ def fetch_generation(client, zone, start, end, index):
 
 
 def fetch_flow(client, from_zone, to_zone, start, end, index):
-    """Physical flow in MW from one zone to another (0 if no data)."""
-    try:
-        flow = client.query_crossborder_flows(from_zone, to_zone, start=start, end=end)
-        return _to_quarter_hours(flow, index).fillna(0.0)
-    except Exception:
-        return pd.Series(0.0, index=index)
+    """Physical flow in MW from one zone to another.
+
+    'No data' from ENTSO-E means no flow, so it counts as 0. Any other problem
+    (e.g. ENTSO-E is down or too slow) is tried once more and then raised,
+    because counting a failed download as 0 would give wrong results."""
+    for attempt in range(2):
+        try:
+            flow = client.query_crossborder_flows(from_zone, to_zone, start=start, end=end)
+            return _to_quarter_hours(flow, index).fillna(0.0)
+        except NoMatchingDataError:
+            return pd.Series(0.0, index=index)
+        except Exception:
+            if attempt == 1:
+                raise
 
 
 # ── CALCULATIONS ──────────────────────────────────────────────────────────────
@@ -264,7 +273,13 @@ def calculate_method_b(api_key, zone, start, end, factors,
                 nb_intensity = pd.Series(nb_default, index=index)
 
             # Net flow on this border: positive = import into our zone
-            net_mw = in_jobs[nb].result() - out_jobs[nb].result()
+            try:
+                net_mw = in_jobs[nb].result() - out_jobs[nb].result()
+            except Exception as error:
+                raise RuntimeError(
+                    f"Could not download the flows between {zone} and {nb} from ENTSO-E "
+                    f"({type(error).__name__}). ENTSO-E may be busy; please try again "
+                    f"in a minute.") from error
             import_mwh = net_mw.clip(lower=0) * QUARTER_HOUR
             export_mwh = (-net_mw).clip(lower=0) * QUARTER_HOUR
 
