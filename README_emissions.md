@@ -18,6 +18,10 @@ consumption intensity = (own emissions + Σ imports × neighbour intensity) / (o
 | `emissions_core.py` | The calculation and the ENTSO-E downloads (shared by the other two) |
 | `emissions_cli.py` | Command Prompt version, saves CSV to `results\` |
 | `emissions_app.py` | Website version (Streamlit) |
+| `pages/Method_B_vs_C.py` | Second page of the website: how close Method B is to full flow tracing (Method C), with a day-and-zone picker that calculates A, B and C |
+| `flow_tracing.py` | Methods A, B and C for all of Europe at once (shared by the files below and the page above) |
+| `abc_day_cli.py` | Command Prompt version of the day-and-zone picker |
+| `compare_b_vs_c.py` | The B vs C analysis on four sample days; writes `analysis_b_vs_c/daily_by_zone.csv` |
 | `start_emissions_app.bat` | Double-click to open the website at http://localhost:8501 |
 | `emission_factors.csv` | Emission factors (tCO2/MWh). Edit to change them |
 | `default_intensities.csv` | Fixed intensity per zone for neighbours with **no** ENTSO-E generation data (DK1, DK2, GB, MT, TR, UA, RU, RU_KGD, BY) |
