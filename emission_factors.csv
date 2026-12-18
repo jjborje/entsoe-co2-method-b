@@ -1,0 +1,22 @@
+production_type,tCO2_per_MWh,note
+Fossil Brown coal/Lignite,1.05,IPCC 101 tCO2/TJ fuel / ~35% efficiency
+Fossil Hard coal,0.90,IPCC 94.6 tCO2/TJ fuel / ~38% efficiency
+Fossil Coal-derived gas,1.60,Blast furnace / coke oven gas - high CO2 per MWh
+Fossil Gas,0.40,IPCC 56.1 tCO2/TJ fuel / ~50% efficiency (CCGT/OCGT mix)
+Fossil Oil,0.75,IPCC 77.4 tCO2/TJ fuel / ~37% efficiency
+Fossil Oil shale,1.10,Estonian oil shale plants
+Fossil Peat,1.05,IPCC 106 tCO2/TJ fuel / ~36% efficiency
+Waste,0.35,Fossil share of municipal waste only
+Other,0.30,Unknown mix (often CHP / industrial) - assumption
+Biomass,0.0,Biogenic CO2 counted as zero by convention
+Other renewable,0.0,
+Geothermal,0.0,Direct CO2 small - set to zero
+Nuclear,0.0,
+Solar,0.0,
+Wind Onshore,0.0,
+Wind Offshore,0.0,
+Hydro Run-of-river and pondage,0.0,
+Hydro Water Reservoir,0.0,
+Hydro Pumped Storage,0.0,Stored electricity - no own combustion
+Energy storage,0.0,Stored electricity - no own combustion
+Marine,0.0,

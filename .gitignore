@@ -1,0 +1,7 @@
+# Never upload the API token
+.env
+.streamlit/secrets.toml
+# Local output and caches
+results/
+__pycache__/
+.claude/
