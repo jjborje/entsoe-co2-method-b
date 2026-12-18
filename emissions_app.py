@@ -14,12 +14,17 @@ Run it locally with:   streamlit run emissions_app.py
 """
 
 import datetime as dt
+import importlib
 
 import altair as alt
 import pandas as pd
 import streamlit as st
 
 import emissions_core as core
+
+# A running server keeps helper files in memory, even after new code is pushed.
+# Reloading them here makes sure the newest version is always used.
+importlib.reload(core)
 
 # ── PAGE SETUP ────────────────────────────────────────────────────────────────
 

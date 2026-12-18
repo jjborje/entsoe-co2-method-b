@@ -14,6 +14,7 @@ same app (in the menu on the left). This page has three tabs:
 """
 
 import datetime as dt
+import importlib
 import os
 
 import altair as alt
@@ -22,6 +23,11 @@ import streamlit as st
 
 import emissions_core as core
 import flow_tracing as ft
+
+# A running server keeps helper files in memory, even after new code is pushed.
+# Reloading them here makes sure the newest version is always used.
+importlib.reload(core)
+importlib.reload(ft)
 
 st.set_page_config(page_title="Method B vs C", layout="wide")
 
