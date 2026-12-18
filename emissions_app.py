@@ -293,3 +293,9 @@ Exports leave with the zone's mixed electricity, so they don't change the intens
 - ENTSO-E data can be incomplete or revised later. Maximum window: {core.MAX_DAYS} days.
 - This is a location-based figure. It does not include guarantees of origin.
 """)
+
+# Footer: licence and data source
+st.caption("Code: [MIT License](https://github.com/jjborje/entsoe-co2-method-b/blob/main/LICENSE) · "
+           "[Source code on GitHub](https://github.com/jjborje/entsoe-co2-method-b) · "
+           "Data: [ENTSO-E Transparency Platform](https://transparency.entsoe.eu/). "
+           "Emission factors are approximate; results are for information only.")

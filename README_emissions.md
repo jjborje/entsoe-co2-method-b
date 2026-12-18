@@ -1,5 +1,7 @@
 # Electricity CO2 per 15 minutes per bidding zone (Method B)
 
+**Live app:** https://entsoe-co2-method-b-ztfkhzr3l8xpfatuikqdbi.streamlit.app/
+
 Calculates, for any European bidding zone and time window (max 31 days):
 
 - **Production-based emissions** (tCO2) and **intensity** (gCO2/kWh): generation per fuel type × direct-combustion emission factor.
@@ -67,3 +69,13 @@ Things to know about a public site:
 - Some zones (e.g. BE, CH) still report hourly. Each hour is split evenly into its four quarter-hours.
 - "Fossil Gas" is one category in ENTSO-E (no separate CCGT and peakers), so one average factor is used.
 - "Other" is an unknown mix. In Sweden it is mostly CHP. 0.30 tCO2/MWh is an assumption.
+
+## License and data
+
+- **Code:** MIT License (see `LICENSE`). You may use, copy and change it, as long as
+  the copyright and license notice are kept. It comes with no warranty.
+- **Data:** the tool downloads data from the
+  [ENTSO-E Transparency Platform](https://transparency.entsoe.eu/). No data is stored
+  in this repository. If you publish results, credit ENTSO-E as the data source.
+- **Emission factors and default intensities** are approximate estimates for
+  information only. Check them before using the results for reporting.
