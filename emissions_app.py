@@ -14,6 +14,7 @@ Run it locally with:   streamlit run emissions_app.py
 """
 
 import datetime as dt
+import hashlib
 import importlib
 
 import altair as alt
@@ -25,6 +26,11 @@ import emissions_core as core
 # A running server keeps helper files in memory, even after new code is pushed.
 # Reloading them here makes sure the newest version is always used.
 importlib.reload(core)
+
+# A fingerprint of the calculation code. When emissions_core.py changes, results
+# the server stored with the old code are not reused (in the cache or a session).
+with open(core.__file__, "rb") as _f:
+    CORE_VERSION = hashlib.md5(_f.read()).hexdigest()
 
 # ── PAGE SETUP ────────────────────────────────────────────────────────────────
 
@@ -64,8 +70,7 @@ def get_api_key() -> str:
 # is answered instantly instead of downloading everything again.
 @st.cache_data(ttl=3600, show_spinner=False)
 def run_calculation(zone, start_iso, end_iso, factors_items, defaults_items, version):
-    # 'version' only changes when the result table changes, so results the
-    # server remembered from an older version of the code are not reused.
+    # 'version' is the fingerprint of emissions_core.py (see the top of this file)
     # (Settings arrive as tuples because the cache needs values it can compare)
     return core.calculate_method_b(
         get_api_key(), zone, pd.Timestamp(start_iso), pd.Timestamp(end_iso),
@@ -211,14 +216,19 @@ if st.button("Calculate", type="primary"):
         try:
             with st.spinner("Downloading from ENTSO-E... (usually 20-60 seconds)"):
                 result = run_calculation(zone, start.isoformat(), end.isoformat(),
-                                         factors, defaults, version="methods-A-B")
+                                         factors, defaults, version=CORE_VERSION)
             st.session_state["result"] = (zone, start, end, time_zone, result)
+            st.session_state["result_version"] = CORE_VERSION
         except Exception as error:
             st.error(f"Could not calculate: {error}")
 
 # ── RESULTS ───────────────────────────────────────────────────────────────────
 # Results are kept in session_state so they stay on screen when you click
 # the download button (Streamlit re-runs the script on every click).
+
+# Forget a result made by an older version of the calculation code
+if st.session_state.get("result_version") != CORE_VERSION:
+    st.session_state.pop("result", None)
 
 if "result" in st.session_state:
     r_zone, r_start, r_end, r_tz, (table, mix, info) = st.session_state["result"]
