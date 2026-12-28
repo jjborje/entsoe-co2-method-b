@@ -12,3 +12,5 @@ analysis_b_vs_c/dash_docs/
 analysis_b_vs_c/index.html
 analysis_b_vs_c/*.json
 analysis_b_vs_c/per_15min_by_zone.csv
+# Stored ENTSO-E data (not all of it may be republished)
+data/

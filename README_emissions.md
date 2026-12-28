@@ -23,6 +23,7 @@ Method B intensity = (own emissions + Σ imports × neighbour intensity) / (own 
 | `flow_tracing.py` | Methods A, B and C for all of Europe at once (shared by the files below and the page above) |
 | `abc_day_cli.py` | Command Prompt version of the day-and-zone picker |
 | `compare_b_vs_c.py` | The B vs C analysis on four sample days; writes `analysis_b_vs_c/daily_by_zone.csv` |
+| `entsoe_year.py` | Stores a full year of ENTSO-E data, and Danish generation from Energinet, then calculates A, B and C for every zone and quarter-hour. The file's first lines explain the commands and how missing data is handled |
 | `start_emissions_app.bat` | Double-click to open the website at http://localhost:8501 |
 | `emission_factors.csv` | Emission factors (tCO2/MWh). Edit to change them |
 | `default_intensities.csv` | Fixed intensity per zone for neighbours with **no** ENTSO-E generation data (DK1, DK2, GB, MT, TR, UA, RU, RU_KGD, BY) |
@@ -36,6 +37,17 @@ pip install -r requirements.txt
 ```
 
 Then double-click `start_emissions_app.bat`, or run `python emissions_cli.py`.
+
+### A full year
+
+```powershell
+python entsoe_year.py download 2026
+python entsoe_year.py calculate 2026
+```
+
+The download needs your ENTSO-E token in `.env`. Data and results are saved in `data\2026\`, which is kept out of git.
+
+`entsoe_year.py` uses other factors than `emission_factors.csv` for "Other" generation in Sweden (0.15), the Netherlands, Finland (both 0.33) and Lithuania (0), and corrects "Other" in the Netherlands and Lithuania. The website version and the other scripts don't, so their results differ for these zones and their neighbours.
 
 ## Put it online so anyone can use it (Streamlit Community Cloud, free)
 
